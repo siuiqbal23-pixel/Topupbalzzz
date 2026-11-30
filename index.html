@@ -62,6 +62,7 @@ function save(){localStorage.setItem('oceanLegendsSave',JSON.stringify(state));u
 function updateHUD(){$('#coins').textContent=state.coins.toLocaleString();$('#level').textContent=state.level;$('#xpfill').style.width=(state.xp/Math.max(100,state.level*100)*100)+'%';$('#loclabel').textContent=locations[state.loc].name;$('#locname').textContent=locations[state.loc].name.toUpperCase();$('#locdesc').textContent=locations[state.loc].desc;$('#rodname').textContent=rods[state.rod].name;$('#bestcatch').textContent=state.best;}
 let scene,camera,renderer,clock,water,fishMesh,line,bobber,rodMesh,player,worldGroup,phase='idle',biteTimer=0,reelProgress=0,currentFish=null,fishActor=null;
 const movement={forward:false,back:false,left:false,right:false};
+let joyPointer=null;
 init3D();
 function init3D(){
 scene=new THREE.Scene();scene.background=new THREE.Color(locations[state.loc].sky);scene.fog=new THREE.Fog(locations[state.loc].sky,35,115);
@@ -87,8 +88,16 @@ if(line)scene.remove(line);if(bobber)scene.remove(bobber);if(fishActor){scene.re
 phase='idle';$('#cast').disabled=false;$('#reel').disabled=true;$('#cast').textContent='CAST LINE';
 }
 function buildPlayer(){
-if(player)scene.remove(player);player=new THREE.Group();let shirtColors={'Beach Shirt':0x1c6f83,'Coral Hoodie':0xe76f51,'Ocean Explorer':0x2878bd,'Golden Captain':0xd5a52f,'Deep Sea Suit':0x473b82,'Palm Ranger':0x3c875c};let body=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.9,4,8),mat(shirtColors[state.outfit]||0x1c6f83));body.position.y=.8;player.add(body);let head=new THREE.Mesh(new THREE.SphereGeometry(.28,16,12),mat(0xe5b58d));head.position.y=1.55;player.add(head);let cap=new THREE.Mesh(new THREE.CylinderGeometry(.33,.33,.12,16),mat(0xf0bd56));cap.position.y=1.8;player.add(cap);player.position.set(0,0,2.7);scene.add(player);
-rodMesh=new THREE.Group();const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.035,.07,3,8),mat(rods[state.rod].color));shaft.rotation.z=-.32;shaft.position.set(.7,1.2,-.4);rodMesh.add(shaft);player.add(rodMesh);
+if(player)scene.remove(player);
+player=new THREE.Group();
+const shirtColors={'Beach Shirt':0x1c6f83,'Coral Hoodie':0xe76f51,'Ocean Explorer':0x2878bd,'Golden Captain':0xd5a52f,'Deep Sea Suit':0x473b82,'Palm Ranger':0x3c875c};
+const skin=mat(0xe5b58d),shirt=mat(shirtColors[state.outfit]||0x1c6f83),pants=mat(0x26364e),hair=mat(0x28313b);
+const part=(w,h,d,m,x,y,z)=>{const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;player.add(o);return o};
+part(.78,.9,.42,shirt,0,1.12,0);part(.62,.62,.62,skin,0,1.92,0);part(.64,.16,.64,hair,0,2.28,0);
+part(.24,.82,.28,shirt,-.55,1.12,0);part(.24,.82,.28,shirt,.55,1.12,0);
+part(.29,.78,.32,pants,-.2,.38,0);part(.29,.78,.32,pants,.2,.38,0);
+player.position.set(0,0,2.7);scene.add(player);
+rodMesh=new THREE.Group();const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.035,.07,2.5,7),mat(rods[state.rod].color));shaft.rotation.z=-.42;shaft.position.set(.72,1.3,-.2);rodMesh.add(shaft);player.add(rodMesh);
 }
 function makeFishModel(color,scale=1){const g=new THREE.Group(),m=mat(color,.38);const body=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),m);body.scale.set(1.1,.55,.48);g.add(body);const tail=new THREE.Mesh(new THREE.ConeGeometry(.5,.75,5),m);tail.rotation.z=Math.PI/2;tail.position.x=-1.25;g.add(tail);for(let s of [-1,1]){const fin=new THREE.Mesh(new THREE.ConeGeometry(.27,.6,4),m);fin.rotation.z=s*.8;fin.position.set(-.1,s*.45,0);g.add(fin)}const eyeMat=new THREE.MeshBasicMaterial({color:0xffffff});for(let s of [-1,1]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.09,8,8),eyeMat);eye.position.set(.65,.12,s*.39);g.add(eye)}g.scale.setScalar(scale);return g}
 function animate(){requestAnimationFrame(animate);const dt=clock.getDelta(),t=clock.elapsedTime;if(water){const p=water.geometry.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i);p.setZ(i,Math.sin(x*.16+t*1.2)*.09+Math.cos(y*.19+t)*.07)}p.needsUpdate=true;water.geometry.computeVertexNormals()}
@@ -97,8 +106,8 @@ if(phase==='bite'||phase==='reeling'){if(bobber){bobber.position.y=-.02+Math.sin
 if(phase==='reeling'){$('#hint').textContent='Reeling... tap REEL IN repeatedly!';}
 if(line&&bobber){const pts=[new THREE.Vector3(.6,1.4,2.2),new THREE.Vector3(.2,.4,2.6),bobber.position];line.geometry.setFromPoints(pts)}
 if(fishActor){fishActor.position.y=.3+Math.sin(t*2)*.22;fishActor.rotation.y=Math.sin(t)*.3}
-if(player){const speed=5*dt,dx=(movement.right?1:0)-(movement.left?1:0),dz=(movement.back?1:0)-(movement.forward?1:0);if(dx||dz){const n=Math.hypot(dx,dz);player.position.x=Math.max(-7,Math.min(7,player.position.x+dx/n*speed));player.position.z=Math.max(-1,Math.min(6,player.position.z+dz/n*speed));player.rotation.y=Math.atan2(dx,dz)}}
-camera.position.x=Math.sin(t*.08)*.35;camera.lookAt(0,1,-2);renderer.render(scene,camera)}
+if(player){const speed=5*dt,dx=(movement.right?1:0)-(movement.left?1:0),dz=(movement.back?1:0)-(movement.forward?1:0);if(dx||dz){const n=Math.hypot(dx,dz),mx=dx/n,mz=dz/n;player.position.x=Math.max(-9,Math.min(9,player.position.x+mx*speed));player.position.z=Math.max(-2,Math.min(7,player.position.z+mz*speed));player.rotation.y=Math.atan2(mx,mz)}}
+camera.position.set(player.position.x,player.position.y+6.1,player.position.z+10.5);camera.lookAt(player.position.x,player.position.y+1.1,player.position.z-5.5);renderer.render(scene,camera)}
 function resetLine(){if(line){scene.remove(line);line=null}if(bobber){scene.remove(bobber);bobber=null}$('#cast').disabled=false;$('#reel').disabled=true;$('#cast').textContent='CAST LINE'}
 function cast(){if(phase!=='idle')return;phase='waiting';biteTimer=3+Math.random()*5;const rod=rods[state.rod],dist=rod.cast/3;bobber=new THREE.Mesh(new THREE.SphereGeometry(.16,12,10),new THREE.MeshStandardMaterial({color:0xff6d55,emissive:0x441008}));bobber.position.set(.8,-.02,-dist);scene.add(bobber);line=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xd9e4e7}));scene.add(line);$('#cast').disabled=true;$('#cast').textContent='WAITING...';$('#hint').textContent='Line cast! Watch the bobber...';}
 function reel(){if(phase==='bite'){phase='reeling';reelProgress=0;$('#reel').textContent='TAP TO REEL';}if(phase==='reeling'){reelProgress=Math.min(1,reelProgress+(.08+rods[state.rod].power*.018));if(reelProgress>=1)landFish();else $('#hint').textContent='Reel strength '+Math.round(reelProgress*100)+'% — keep tapping!';}}
@@ -127,6 +136,11 @@ updateHUD();
 const moveKeys={ArrowUp:'forward',w:'forward',W:'forward',ArrowDown:'back',s:'back',S:'back',ArrowLeft:'left',a:'left',A:'left',ArrowRight:'right',d:'right',D:'right'};
 addEventListener('keydown',e=>{const k=moveKeys[e.key];if(k){movement[k]=true;e.preventDefault()}});
 addEventListener('keyup',e=>{const k=moveKeys[e.key];if(k)movement[k]=false});
-document.querySelectorAll('[data-move]').forEach(btn=>{const dir=btn.dataset.move,stop=()=>movement[dir]=false;btn.addEventListener('pointerdown',e=>{e.preventDefault();movement[dir]=true;btn.setPointerCapture(e.pointerId)});btn.addEventListener('pointerup',stop);btn.addEventListener('pointercancel',stop);btn.addEventListener('lostpointercapture',stop)});
+const pad=$('#movePad'),stick=$('#moveStick');
+function joyMove(e){const r=pad.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=r.width*.34,len=Math.hypot(dx,dy)||1,k=Math.min(1,max/len),x=dx*k,y=dy*k;stick.style.transform='translate('+x+'px,'+y+'px)';movement.left=x< -8;movement.right=x>8;movement.forward=y< -8;movement.back=y>8}
+function joyEnd(){joyPointer=null;movement.forward=movement.back=movement.left=movement.right=false;stick.style.transform='translate(0,0)'}
+pad.addEventListener('pointerdown',e=>{joyPointer=e.pointerId;pad.setPointerCapture(e.pointerId);joyMove(e)});
+pad.addEventListener('pointermove',e=>{if(e.pointerId===joyPointer)joyMove(e)});
+pad.addEventListener('pointerup',joyEnd);pad.addEventListener('pointercancel',joyEnd);
 </script>
 </body></html>
